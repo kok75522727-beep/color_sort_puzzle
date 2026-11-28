@@ -975,6 +975,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     drops.shuffle(Random(level * 997));
     bottles = List.generate(numColors, (i) => drops.sublist(i * cap, (i + 1) * cap));
     bottles.addAll([[], []]);
+    _bottleKeys = List.generate(bottles.length, (_) => GlobalKey());
 
     // Special Hard Modes: ၅ ဆင့်တစ်ခါ Mystery (?) / ၄ ဆင့်တစ်ခါ Freeze (❄️)
     isMysteryLevel = level >= 5 && level % 5 == 0;
@@ -1052,15 +1053,17 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       SoundEngine.instance.pour();
 
       // ပုလင်း ၂ လုံးရဲ့ မျက်နှာပြင်ပေါ်က တည်နေရာ တွက်ခြင်း
-      final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
-      final fromBox = _bottleKeys[from].currentContext?.findRenderObject() as RenderBox?;
-      final toBox = _bottleKeys[to].currentContext?.findRenderObject() as RenderBox?;
-      if (stackBox != null && fromBox != null && toBox != null) {
-        _pourStart = stackBox.globalToLocal(fromBox.localToGlobal(Offset.zero));
-        final toPos = stackBox.globalToLocal(toBox.localToGlobal(Offset.zero));
-        _pourRight = _pourStart!.dx <= toPos.dx;
-        _pourEnd = Offset(toPos.dx + (_pourRight ? -24 : 24), toPos.dy - 46);
-        _pourColor = top;
+      if (from < _bottleKeys.length && to < _bottleKeys.length) {
+        final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+        final fromBox = _bottleKeys[from].currentContext?.findRenderObject() as RenderBox?;
+        final toBox = _bottleKeys[to].currentContext?.findRenderObject() as RenderBox?;
+        if (stackBox != null && fromBox != null && toBox != null) {
+          _pourStart = stackBox.globalToLocal(fromBox.localToGlobal(Offset.zero));
+          final toPos = stackBox.globalToLocal(toBox.localToGlobal(Offset.zero));
+          _pourRight = _pourStart!.dx <= toPos.dx;
+          _pourEnd = Offset(toPos.dx + (_pourRight ? -24 : 24), toPos.dy - 46);
+          _pourColor = top;
+        }
       }
 
       setState(() => pouring = from);
@@ -1361,6 +1364,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     SoundEngine.instance.click();
     setState(() {
       bottles.add([]);
+      _bottleKeys.add(GlobalKey());
       extraUsed = true;
     });
   }
@@ -1387,6 +1391,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
 
     return Scaffold(
       body: Stack(
+        key: _stackKey,
         children: [
           Container(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: theme.bg)),
