@@ -1554,6 +1554,18 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   }
 
   Widget _buildTube(int i) {
+    final isPour = pouring == i;
+    return Opacity(
+      opacity: isPour ? 0.0 : 1.0,
+      child: GestureDetector(
+        key: i < _bottleKeys.length ? _bottleKeys[i] : null,
+        onTap: () => _tapBottle(i),
+        child: _buildTubeVisual(i),
+      ),
+    );
+  }
+
+  Widget _buildTubeVisual(int i) {
     final isSel = selected == i, isPour = pouring == i, isHint = hintFrom == i || hintTo == i;
     final b = bottles[i], done = _isDone(b);
     final isFrozen = i == frozenBottle && freezeMovesLeft > 0;
@@ -1563,87 +1575,80 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         ? const Color(0xFF38BDF8)
         : (done ? const Color(0xFF00E676) : (isHint ? Colors.amber : (isSel ? const Color(0xFF00E5FF) : Colors.white60)));
 
-    return GestureDetector(
-      onTap: () => _tapBottle(i),
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.topCenter,
-        children: [
-          AnimatedRotation(
-            turns: isPour ? 0.08 : 0,
-            duration: const Duration(milliseconds: 200),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              transform: Matrix4.translationValues(0, (isSel || isPour) ? -20 : 0, 0),
-              width: w,
-              height: h,
-              decoration: BoxDecoration(
-                color: isFrozen ? const Color(0xFF38BDF8).withOpacity(0.25) : Colors.white.withOpacity(0.08),
-                border: Border.all(color: border, width: (isSel || isHint || done || isFrozen) ? 3 : 2),
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24), top: Radius.circular(6)),
-                boxShadow: [BoxShadow(color: border.withOpacity(0.35), blurRadius: 12)],
-              ),
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22), top: Radius.circular(4)),
-                child: Stack(
-                  children: [
-                    AnimatedBuilder(
-                      animation: _waveCtrl,
-                      builder: (_, __) => CustomPaint(
-                        size: Size(w, h),
-                        painter: _LiquidPainter(b, cap, _waveCtrl.value * 2 * pi, isMystery: isMysteryLevel),
-                      ),
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.topCenter,
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          transform: Matrix4.translationValues(0, (isSel && !isPour) ? -20 : 0, 0),
+          width: w,
+          height: h,
+          decoration: BoxDecoration(
+            color: isFrozen ? const Color(0xFF38BDF8).withOpacity(0.25) : Colors.white.withOpacity(0.08),
+            border: Border.all(color: border, width: (isSel || isHint || done || isFrozen) ? 3 : 2),
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24), top: Radius.circular(6)),
+            boxShadow: [BoxShadow(color: border.withOpacity(0.35), blurRadius: 12)],
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22), top: Radius.circular(4)),
+            child: Stack(
+              children: [
+                AnimatedBuilder(
+                  animation: _waveCtrl,
+                  builder: (_, __) => CustomPaint(
+                    size: Size(w, h),
+                    painter: _LiquidPainter(b, cap, _waveCtrl.value * 2 * pi, isMystery: isMysteryLevel),
+                  ),
+                ),
+                if (isFrozen)
+                  Container(
+                    color: const Color(0xFF0EA5E9).withOpacity(0.45),
+                    alignment: Alignment.center,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.ac_unit_rounded, color: Colors.white, size: 24),
+                        Text('$freezeMovesLeft', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+                      ],
                     ),
-                    if (isFrozen)
-                      Container(
-                        color: const Color(0xFF0EA5E9).withOpacity(0.45),
-                        alignment: Alignment.center,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.ac_unit_rounded, color: Colors.white, size: 24),
-                            Text('$freezeMovesLeft', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                          ],
-                        ),
-                      ),
-                    if (done)
-                      Center(
-                        child: Container(
-                          padding: const EdgeInsets.all(6),
-                          decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), shape: BoxShape.circle),
-                          child: const Icon(Icons.check, color: Color(0xFF00E676), size: 22),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+                  ),
+                if (done)
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(color: Colors.black.withOpacity(0.45), shape: BoxShape.circle),
+                      child: const Icon(Icons.check, color: Color(0xFF00E676), size: 22),
+                    ),
+                  ),
+              ],
             ),
           ),
-          // Bottle Rim
+        ),
+        // Bottle Rim
+        Positioned(
+          top: (isSel && !isPour) ? -24 : -4,
+          child: Container(
+            width: w + 6,
+            height: 7,
+            decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(6), border: Border.all(color: border)),
+          ),
+        ),
+        // Bottle Complete Cork
+        if (done)
           Positioned(
-            top: (isSel || isPour) ? -24 : -4,
+            top: -15,
             child: Container(
-              width: w + 6,
-              height: 7,
-              decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(6), border: Border.all(color: border)),
-            ),
-          ),
-          // Bottle Complete Cork
-          if (done)
-            Positioned(
-              top: -15,
-              child: Container(
-                width: w * 0.6,
-                height: 14,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFD97706),
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                  border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
-                ),
+              width: w * 0.6,
+              height: 14,
+              decoration: BoxDecoration(
+                color: const Color(0xFFD97706),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
               ),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 
