@@ -33,7 +33,7 @@ class AdManager {
     );
   }
 
-  static void showRewarded(VoidCallback onEarned) {
+  static void showRewarded(VoidCallback onEarned, {BuildContext? context}) {
     if (_rewardedAd != null) {
       _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
         onAdDismissedFullScreenContent: (ad) {
@@ -48,9 +48,12 @@ class AdManager {
       _rewardedAd!.show(onUserEarnedReward: (_, __) => onEarned());
       _rewardedAd = null;
     } else {
-      // ကြော်ငြာ Load မပြီးသေးရင် (သို့) Offline ဖြစ်နေရင် ဆုတန်းပေးပြီး နောက်တစ်ခါအတွက် ပြန် Load မယ်
-      onEarned();
       loadRewarded();
+      if (context != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ad is loading... Please try again in a moment!')),
+        );
+      }
     }
   }
 }
@@ -1114,9 +1117,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           ElevatedButton(
             style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676), foregroundColor: Colors.black),
             onPressed: () {
-              Navigator.pop(context);
-              setState(() => timeLeft = 30);
-              _startTimer();
+              AdManager.showRewarded(() {
+                Navigator.pop(context);
+                setState(() => timeLeft = 30);
+                _startTimer();
+              }, context: context);
             },
             child: const Text('+30s (Ad)'),
           ),
@@ -1698,11 +1703,13 @@ class _ShopTabState extends State<ShopTab> {
                                 ElevatedButton(
                                   style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E676), foregroundColor: Colors.black),
                                   onPressed: () {
-                                    GameData.coins += 50;
-                                    GameData.save();
-                                    SoundEngine.instance.win();
-                                    setState(() {});
-                                    widget.onRefresh();
+                                    AdManager.showRewarded(() {
+                                      GameData.coins += 50;
+                                      GameData.save();
+                                      SoundEngine.instance.win();
+                                      setState(() {});
+                                      widget.onRefresh();
+                                    }, context: context);
                                   },
                                   child: const Text('Watch Ad', style: TextStyle(fontWeight: FontWeight.bold)),
                                 ),
