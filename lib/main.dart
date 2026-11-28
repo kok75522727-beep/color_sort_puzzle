@@ -72,6 +72,10 @@ class GameData {
   static List<String> unlockedThemes = ['0'];
   static bool isMyanmar = false;
   static bool notificationsOn = true;
+  static int levelsSolved = 0;
+  static int currentStreak = 0;
+  static int bestStreak = 0;
+  static int colorsSorted = 0;
 
   static Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -87,6 +91,10 @@ class GameData {
     unlockedThemes = p.getStringList('unlocked_themes') ?? ['0'];
     isMyanmar = p.getBool('is_my') ?? false;
     notificationsOn = p.getBool('notif') ?? true;
+    levelsSolved = p.getInt('lv_solved') ?? 0;
+    currentStreak = p.getInt('cur_streak') ?? 0;
+    bestStreak = p.getInt('best_streak') ?? 0;
+    colorsSorted = p.getInt('colors_sorted') ?? 0;
     SoundEngine.instance.musicOn = p.getBool('music') ?? true;
     SoundEngine.instance.sfxOn = p.getBool('sfx') ?? true;
     SoundEngine.instance.vibOn = p.getBool('vib') ?? true;
@@ -106,6 +114,10 @@ class GameData {
     await p.setStringList('unlocked_themes', unlockedThemes);
     await p.setBool('is_my', isMyanmar);
     await p.setBool('notif', notificationsOn);
+    await p.setInt('lv_solved', levelsSolved);
+    await p.setInt('cur_streak', currentStreak);
+    await p.setInt('best_streak', bestStreak);
+    await p.setInt('colors_sorted', colorsSorted);
     await p.setBool('music', SoundEngine.instance.musicOn);
     await p.setBool('sfx', SoundEngine.instance.sfxOn);
     await p.setBool('vib', SoundEngine.instance.vibOn);
@@ -277,10 +289,119 @@ class ColorSortMasterApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Color Sort Master',
+      title: 'Color Pour',
       debugShowCheckedModeBanner: false,
       theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0A0E2A)),
-      home: const MainShell(),
+      home: const SplashScreen(),
+    );
+  }
+}
+
+class SplashScreen extends StatefulWidget {
+  const SplashScreen({super.key});
+
+  @override
+  State<SplashScreen> createState() => _SplashScreenState();
+}
+
+class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200))..forward();
+    Future.delayed(const Duration(milliseconds: 2300), () {
+      if (mounted) {
+        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const MainShell()));
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF06091E), Color(0xFF130E3A), Color(0xFF050816)],
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Spacer(),
+            // Neon Glowing Emblem
+            Container(
+              padding: const EdgeInsets.all(26),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.04),
+                border: Border.all(color: const Color(0xFF00E5FF).withOpacity(0.5), width: 2),
+                boxShadow: [
+                  BoxShadow(color: const Color(0xFF00E5FF).withOpacity(0.25), blurRadius: 36, spreadRadius: 4),
+                  BoxShadow(color: const Color(0xFFFF2E93).withOpacity(0.18), blurRadius: 48, spreadRadius: 2),
+                ],
+              ),
+              child: const Icon(Icons.water_drop_rounded, size: 74, color: Color(0xFF00E5FF)),
+            ),
+            const SizedBox(height: 26),
+            const Text(
+              'COLOR POUR',
+              style: TextStyle(
+                fontSize: 36,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 4,
+                shadows: [Shadow(color: Color(0xFF00E5FF), blurRadius: 20)],
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text('NEON PUZZLE EDITION', style: TextStyle(color: Colors.white60, fontSize: 12, letterSpacing: 3)),
+            const Spacer(),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 48),
+              child: AnimatedBuilder(
+                animation: _ctrl,
+                builder: (_, __) => Column(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        height: 10,
+                        color: Colors.white12,
+                        alignment: Alignment.centerLeft,
+                        child: FractionallySizedBox(
+                          widthFactor: _ctrl.value,
+                          child: Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(colors: [Color(0xFF00E5FF), Color(0xFFFF2E93), Color(0xFFFFD166)]),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Loading... ${(_ctrl.value * 100).toInt()}%',
+                      style: const TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 48),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -781,6 +902,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   late int level;
   late AnimationController _waveCtrl;
   late AnimationController _confettiCtrl;
+  late AnimationController _pourCtrl;
+  final GlobalKey _stackKey = GlobalKey();
+  List<GlobalKey> _bottleKeys = [];
+  Offset? _pourStart, _pourEnd;
+  Color? _pourColor;
+  bool _pourRight = true;
   List<List<Color>> bottles = [];
   List<List<List<Color>>> history = [];
   int? selected, pouring, hintFrom, hintTo;
@@ -799,6 +926,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     level = widget.levelToPlay;
     _waveCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 2))..repeat();
     _confettiCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+    _pourCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 560));
     _bannerAd = BannerAd(
       adUnitId: AdManager.bannerId,
       size: AdSize.banner,
@@ -922,21 +1050,38 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       history.add(bottles.map((b) => List<Color>.from(b)).toList());
       SoundEngine.instance.vib();
       SoundEngine.instance.pour();
+
+      // ပုလင်း ၂ လုံးရဲ့ မျက်နှာပြင်ပေါ်က တည်နေရာ တွက်ခြင်း
+      final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
+      final fromBox = _bottleKeys[from].currentContext?.findRenderObject() as RenderBox?;
+      final toBox = _bottleKeys[to].currentContext?.findRenderObject() as RenderBox?;
+      if (stackBox != null && fromBox != null && toBox != null) {
+        _pourStart = stackBox.globalToLocal(fromBox.localToGlobal(Offset.zero));
+        final toPos = stackBox.globalToLocal(toBox.localToGlobal(Offset.zero));
+        _pourRight = _pourStart!.dx <= toPos.dx;
+        _pourEnd = Offset(toPos.dx + (_pourRight ? -24 : 24), toPos.dy - 46);
+        _pourColor = top;
+      }
+
       setState(() => pouring = from);
-      await Future.delayed(const Duration(milliseconds: 200));
+      await _pourCtrl.forward(from: 0);
 
       bool justCompleted = false;
       setState(() {
         while (fb.isNotEmpty && fb.last == top && tb.length < cap) {
           tb.add(fb.removeLast());
         }
-        if (_isDone(tb)) justCompleted = true;
+        if (_isDone(tb)) {
+          justCompleted = true;
+          GameData.colorsSorted++;
+        }
         moves++;
         if (freezeMovesLeft > 0) {
           freezeMovesLeft--;
           if (freezeMovesLeft == 0) frozenBottle = null;
         }
         selected = pouring = null;
+        _pourStart = _pourEnd = null;
       });
 
       if (justCompleted) {
@@ -1315,6 +1460,49 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               ),
             ),
           ),
+
+          // NATURAL POURING OVERLAY
+          if (pouring != null && _pourStart != null && _pourEnd != null && _pourColor != null)
+            IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _pourCtrl,
+                builder: (_, __) {
+                  final t = _pourCtrl.value;
+                  double moveT = t < 0.25 ? (t / 0.25) : (t > 0.78 ? (1 - (t - 0.78) / 0.22) : 1.0);
+                  moveT = Curves.easeInOut.transform(moveT.clamp(0.0, 1.0));
+                  final pos = Offset.lerp(_pourStart!, _pourEnd!, moveT)!;
+                  final angle = (_pourRight ? 1.15 : -1.15) * moveT;
+                  final showStream = t >= 0.24 && t <= 0.76;
+
+                  return Stack(
+                    children: [
+                      if (showStream)
+                        Positioned(
+                          left: _pourEnd!.dx + (_pourRight ? 48 : -2),
+                          top: _pourEnd!.dy + 34,
+                          child: Container(
+                            width: 7,
+                            height: 95,
+                            decoration: BoxDecoration(
+                              color: _pourColor,
+                              borderRadius: BorderRadius.circular(6),
+                              boxShadow: [BoxShadow(color: _pourColor!.withOpacity(0.7), blurRadius: 8)],
+                            ),
+                          ),
+                        ),
+                      Positioned(
+                        left: pos.dx,
+                        top: pos.dy,
+                        child: Transform.rotate(
+                          angle: angle,
+                          child: Opacity(opacity: 0.95, child: _buildTubeVisual(pouring!)),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
 
           // CONFETTI OVERLAY
           if (showConfetti)
@@ -2005,6 +2193,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
               const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF131B3E),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: theme.accent.withOpacity(0.45), width: 1.5),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(isMy ? 'ကစားသမား မှတ်တမ်း' : 'YOUR STATS',
+                        style: TextStyle(color: theme.accent, fontWeight: FontWeight.w900, letterSpacing: 1.5, fontSize: 13)),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _statBox('🏆', '${GameData.levelsSolved}', isMy ? 'အောင်မြင်မှု' : 'Solved'),
+                        const SizedBox(width: 8),
+                        _statBox('🔥', '${GameData.bestStreak}', isMy ? 'ဆက်တိုက်နိုင်' : 'Best Streak'),
+                        const SizedBox(width: 8),
+                        _statBox('💧', '${GameData.colorsSorted}', isMy ? 'အရောင်စီပြီး' : 'Sorted'),
+                        const SizedBox(width: 8),
+                        _statBox('⭐', '${GameData.totalStars}', isMy ? 'ကြယ်စုစုပေါင်း' : 'Stars'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
               _card([
                 SwitchListTile(
                   secondary: const Icon(Icons.volume_up, color: Color(0xFF38BDF8)),
@@ -2118,6 +2334,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     copyLabel: 'Copy Email',
                   ),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.star_rate_rounded, color: Colors.amber),
+                  title: Text(isMy ? 'ကြယ်ပေးမည် (Rate Us)' : 'Rate Us'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _info(
+                    context,
+                    'Rate Color Pour ⭐',
+                    isMy
+                        ? 'Color Pour ဂိမ်းကို ကြိုက်နှစ်သက်ပါက Play Store မှာ ကြယ် ၅ ပွင့် ပေးပြီး အားပေးနိုင်ပါတယ်!'
+                        : 'Enjoying Color Pour? Please rate us 5 stars on Google Play Store!',
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.share_rounded, color: Color(0xFF00E5FF)),
+                  title: Text(isMy ? 'သူငယ်ချင်းဆီ မျှဝေမည်' : 'Share with Friends'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    const msg = 'Play Color Pour Puzzle Master! Sort colors, relax & challenge 10,000+ levels!';
+                    Clipboard.setData(const ClipboardData(text: msg));
+                    SoundEngine.instance.click();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(isMy ? 'မျှဝေရန် စာသား Copy ကူးပြီးပါပြီ!' : 'Invite message copied to clipboard!')),
+                    );
+                  },
+                ),
               ]),
             ],
           ),
@@ -2156,6 +2397,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('OK')),
         ],
+      ),
+    );
+  }
+
+  Widget _statBox(String emoji, String val, String label) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+        decoration: BoxDecoration(color: Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(14)),
+        child: Column(
+          children: [
+            Text(emoji, style: const TextStyle(fontSize: 18)),
+            const SizedBox(height: 2),
+            Text(val, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+            Text(label, style: const TextStyle(fontSize: 10, color: Colors.white60), overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     );
   }
