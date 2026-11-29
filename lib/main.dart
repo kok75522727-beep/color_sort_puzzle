@@ -1058,10 +1058,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         final fromBox = _bottleKeys[from].currentContext?.findRenderObject() as RenderBox?;
         final toBox = _bottleKeys[to].currentContext?.findRenderObject() as RenderBox?;
         if (stackBox != null && fromBox != null && toBox != null) {
+          final double w = bottles.length > 10 ? 46 : 56;
           _pourStart = stackBox.globalToLocal(fromBox.localToGlobal(Offset.zero));
           final toPos = stackBox.globalToLocal(toBox.localToGlobal(Offset.zero));
           _pourRight = _pourStart!.dx <= toPos.dx;
-          _pourEnd = Offset(toPos.dx + (_pourRight ? -24 : 24), toPos.dy - 46);
+          final mouthX = toPos.dx + w / 2;
+          _pourEnd = Offset(_pourRight ? (mouthX - w - 2) : (mouthX + 2), toPos.dy - 14);
           _pourColor = top;
         }
       }
@@ -1473,25 +1475,37 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                 animation: _pourCtrl,
                 builder: (_, __) {
                   final t = _pourCtrl.value;
-                  double moveT = t < 0.25 ? (t / 0.25) : (t > 0.78 ? (1 - (t - 0.78) / 0.22) : 1.0);
+                  final double w = bottles.length > 10 ? 46 : 56;
+                  final double h = bottles.length > 10 ? 142 : 170;
+
+                  // ၁။ ပုလင်းရွှေ့ချိန် (အရင်သွား -> ခဏရပ် -> ပြန်လာ)
+                  double moveT = t < 0.26 ? (t / 0.26) : (t > 0.76 ? (1 - (t - 0.76) / 0.24) : 1.0);
                   moveT = Curves.easeInOut.transform(moveT.clamp(0.0, 1.0));
+
+                  // ၂။ ပုလင်းစောင်းချိန် (နှုတ်ခမ်းဝရောက်မှ စောင်းမယ်)
+                  double tiltT = t < 0.20
+                      ? 0.0
+                      : (t < 0.36 ? (t - 0.20) / 0.16 : (t <= 0.70 ? 1.0 : (t < 0.84 ? 1 - (t - 0.70) / 0.14 : 0.0)));
+                  tiltT = Curves.easeInOut.transform(tiltT.clamp(0.0, 1.0));
+
                   final pos = Offset.lerp(_pourStart!, _pourEnd!, moveT)!;
-                  final angle = (_pourRight ? 1.15 : -1.15) * moveT;
-                  final showStream = t >= 0.24 && t <= 0.76;
+                  final angle = (_pourRight ? 1.25 : -1.25) * tiltT;
+                  final showStream = t >= 0.30 && t <= 0.72;
+                  final mouthX = _pourRight ? (_pourEnd!.dx + w + 2) : (_pourEnd!.dx - 2);
 
                   return Stack(
                     children: [
                       if (showStream)
                         Positioned(
-                          left: _pourEnd!.dx + (_pourRight ? 48 : -2),
-                          top: _pourEnd!.dy + 34,
+                          left: mouthX - 3,
+                          top: _pourEnd!.dy + 6,
                           child: Container(
-                            width: 7,
-                            height: 95,
+                            width: 6,
+                            height: h - 18,
                             decoration: BoxDecoration(
                               color: _pourColor,
                               borderRadius: BorderRadius.circular(6),
-                              boxShadow: [BoxShadow(color: _pourColor!.withOpacity(0.7), blurRadius: 8)],
+                              boxShadow: [BoxShadow(color: _pourColor!.withOpacity(0.75), blurRadius: 8)],
                             ),
                           ),
                         ),
@@ -1499,8 +1513,9 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                         left: pos.dx,
                         top: pos.dy,
                         child: Transform.rotate(
+                          alignment: _pourRight ? Alignment.topRight : Alignment.topLeft,
                           angle: angle,
-                          child: Opacity(opacity: 0.95, child: _buildTubeVisual(pouring!)),
+                          child: _buildTubeVisual(pouring!),
                         ),
                       ),
                     ],
