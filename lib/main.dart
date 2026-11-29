@@ -414,13 +414,14 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _tab = 0;
   bool _loaded = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     GameData.load().then((_) {
       setState(() => _loaded = true);
       SoundEngine.instance.startBgm();
@@ -431,6 +432,25 @@ class _MainShellState extends State<MainShell> {
         AdManager.loadRewarded();
       } catch (_) {}
     });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden) {
+      SoundEngine.instance.stopBgm();
+    } else if (state == AppLifecycleState.resumed) {
+      if (SoundEngine.instance.musicOn) {
+        SoundEngine.instance.startBgm();
+      }
+    }
   }
 
   void _refresh() => setState(() {});
@@ -1069,7 +1089,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       }
 
       setState(() => pouring = from);
-      await _pourCtrl.forward(from: 0);
+      _pourCtrl.forward(from: 0);
+      await Future.delayed(const Duration(milliseconds: 300));
 
       bool justCompleted = false;
       setState(() {
@@ -1080,6 +1101,10 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           justCompleted = true;
           GameData.colorsSorted++;
         }
+      });
+
+      await Future.delayed(const Duration(milliseconds: 280));
+      setState(() {
         moves++;
         if (freezeMovesLeft > 0) {
           freezeMovesLeft--;
