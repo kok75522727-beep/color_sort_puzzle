@@ -76,6 +76,10 @@ class GameData {
   static int currentStreak = 0;
   static int bestStreak = 0;
   static int colorsSorted = 0;
+  static int dailyWins = 0;
+  static bool dailyMission1Claimed = false;
+  static bool dailyMission2Claimed = false;
+  static String dailyMissionDate = '';
 
   static Future<void> load() async {
     final p = await SharedPreferences.getInstance();
@@ -91,10 +95,23 @@ class GameData {
     unlockedThemes = p.getStringList('unlocked_themes') ?? ['0'];
     isMyanmar = p.getBool('is_my') ?? false;
     notificationsOn = p.getBool('notif') ?? true;
-    levelsSolved = p.getInt('lv_solved') ?? 0;
+    final savedSolved = p.getInt('lv_solved') ?? 0;
+    levelsSolved = max(savedSolved, max(0, level - 1));
     currentStreak = p.getInt('cur_streak') ?? 0;
     bestStreak = p.getInt('best_streak') ?? 0;
     colorsSorted = p.getInt('colors_sorted') ?? 0;
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    dailyMissionDate = p.getString('dm_date') ?? today;
+    if (dailyMissionDate == today) {
+      dailyWins = p.getInt('dm_wins') ?? 0;
+      dailyMission1Claimed = p.getBool('dm_c1') ?? false;
+      dailyMission2Claimed = p.getBool('dm_c2') ?? false;
+    } else {
+      dailyMissionDate = today;
+      dailyWins = 0;
+      dailyMission1Claimed = false;
+      dailyMission2Claimed = false;
+    }
     SoundEngine.instance.musicOn = p.getBool('music') ?? true;
     SoundEngine.instance.sfxOn = p.getBool('sfx') ?? true;
     SoundEngine.instance.vibOn = p.getBool('vib') ?? true;
@@ -118,6 +135,10 @@ class GameData {
     await p.setInt('cur_streak', currentStreak);
     await p.setInt('best_streak', bestStreak);
     await p.setInt('colors_sorted', colorsSorted);
+    await p.setString('dm_date', dailyMissionDate);
+    await p.setInt('dm_wins', dailyWins);
+    await p.setBool('dm_c1', dailyMission1Claimed);
+    await p.setBool('dm_c2', dailyMission2Claimed);
     await p.setBool('music', SoundEngine.instance.musicOn);
     await p.setBool('sfx', SoundEngine.instance.sfxOn);
     await p.setBool('vib', SoundEngine.instance.vibOn);
@@ -743,6 +764,20 @@ class LevelSelectScreen extends StatefulWidget {
 }
 
 class _LevelSelectScreenState extends State<LevelSelectScreen> {
+  late final ScrollController _scrollCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollCtrl = ScrollController(initialScrollOffset: max(0.0, (GameData.level - 3) * 116.0));
+  }
+
+  @override
+  void dispose() {
+    _scrollCtrl.dispose();
+    super.dispose();
+  }
+
   void _claimChest() {
     if (GameData.totalStars >= 10) {
       GameData.totalStars -= 10;
@@ -789,6 +824,7 @@ class _LevelSelectScreenState extends State<LevelSelectScreen> {
                   ),
                   Expanded(
                     child: ListView.builder(
+                      controller: _scrollCtrl,
                       reverse: true,
                       padding: const EdgeInsets.symmetric(vertical: 30, horizontal: 24),
                       itemCount: maxShow,
@@ -1422,7 +1458,19 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         children: [
           Container(
             decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: theme.bg)),
-            child: SafeArea(
+            child: Stack(
+              children: [
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _waveCtrl,
+                      builder: (_, __) => CustomPaint(
+                        painter: _AmbientGlowPainter(_waveCtrl.value * 2 * pi, theme.accent),
+                      ),
+                    ),
+                  ),
+                ),
+                SafeArea(
               child: Column(
                 children: [
                   Padding(
@@ -1490,6 +1538,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                     ),
                 ],
               ),
+            ),
+              ],
             ),
           ),
 
@@ -1618,7 +1668,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     final double h = bottles.length > 10 ? 142 : 170;
     final border = isFrozen
         ? const Color(0xFF38BDF8)
-        : (done ? const Color(0xFF00E676) : (isHint ? Colors.amber : (isSel ? const Color(0xFF00E5FF) : Colors.white60)));
+        : (done ? const Color(0xFF00E676) : (isHint ? Colors.amber : (isSel ? const Color(0xFF00E5FF) : Colors.white70)));
 
     return Stack(
       clipBehavior: Clip.none,
@@ -1630,13 +1680,21 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           width: w,
           height: h,
           decoration: BoxDecoration(
-            color: isFrozen ? const Color(0xFF38BDF8).withOpacity(0.25) : Colors.white.withOpacity(0.08),
-            border: Border.all(color: border, width: (isSel || isHint || done || isFrozen) ? 3 : 2),
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24), top: Radius.circular(6)),
-            boxShadow: [BoxShadow(color: border.withOpacity(0.35), blurRadius: 12)],
+            gradient: LinearGradient(
+              begin: Alignment.centerLeft,
+              end: Alignment.centerRight,
+              colors: isFrozen
+                  ? [const Color(0xFF38BDF8).withOpacity(0.35), const Color(0xFF0284C7).withOpacity(0.2)]
+                  : [Colors.white.withOpacity(0.16), Colors.white.withOpacity(0.04), Colors.black.withOpacity(0.22)],
+            ),
+            border: Border.all(color: border, width: (isSel || isHint || done || isFrozen) ? 2.8 : 1.8),
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(26), top: Radius.circular(8)),
+            boxShadow: [
+              BoxShadow(color: border.withOpacity(isSel || done ? 0.55 : 0.22), blurRadius: isSel ? 18 : 10),
+            ],
           ),
           child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(22), top: Radius.circular(4)),
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(24), top: Radius.circular(6)),
             child: Stack(
               children: [
                 AnimatedBuilder(
@@ -1644,6 +1702,23 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                   builder: (_, __) => CustomPaint(
                     size: Size(w, h),
                     painter: _LiquidPainter(b, cap, _waveCtrl.value * 2 * pi, isMystery: isMysteryLevel),
+                  ),
+                ),
+                // 3D ဖန်သား အလင်းပြန်မျဉ်း (Glass Specular Highlight)
+                Positioned(
+                  left: 5,
+                  top: 10,
+                  bottom: 16,
+                  child: Container(
+                    width: 5,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(6),
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.white.withOpacity(0.38), Colors.white.withOpacity(0.06)],
+                      ),
+                    ),
                   ),
                 ),
                 if (isFrozen)
@@ -1670,24 +1745,30 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        // Bottle Rim
+        // 3D Glass Rim (နှုတ်ခမ်းကွင်း)
         Positioned(
-          top: (isSel && !isPour) ? -24 : -4,
+          top: (isSel && !isPour) ? -25 : -5,
           child: Container(
-            width: w + 6,
-            height: 7,
-            decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(6), border: Border.all(color: border)),
+            width: w + 8,
+            height: 9,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Colors.white.withOpacity(0.45), Colors.white.withOpacity(0.12), Colors.white.withOpacity(0.3)],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: border, width: 1.5),
+            ),
           ),
         ),
         // Bottle Complete Cork
         if (done)
           Positioned(
-            top: -15,
+            top: -17,
             child: Container(
-              width: w * 0.6,
+              width: w * 0.58,
               height: 14,
               decoration: BoxDecoration(
-                color: const Color(0xFFD97706),
+                gradient: const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFB45309)]),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                 border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
               ),
@@ -1765,13 +1846,32 @@ class _LiquidPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (colors.isEmpty) return;
-    final h = (size.height - 14) / cap;
+    final h = (size.height - 16) / cap;
     for (int i = 0; i < colors.length; i++) {
       final bY = size.height - i * h, tY = bY - h;
       final isHidden = isMystery && i < colors.length - 1;
-      final paint = Paint()..color = isHidden ? const Color(0xFF1E293B) : colors[i];
+      final base = isHidden ? const Color(0xFF1E293B) : colors[i];
+      final rect = Rect.fromLTRB(0, tY, size.width, bY + 1);
+
+      final paint = Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.centerLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Color.lerp(base, Colors.white, 0.22)!,
+            base,
+            Color.lerp(base, Colors.black, 0.26)!,
+          ],
+        ).createShader(rect);
+
       if (i < colors.length - 1) {
-        canvas.drawRect(Rect.fromLTRB(0, tY, size.width, bY + 1), paint);
+        canvas.drawRect(rect, paint);
+        // အလွှာတစ်ခုနဲ့တစ်ခုကြား ပါးလွှာတဲ့ အလင်းစည်းလေး
+        canvas.drawLine(
+          Offset(0, tY),
+          Offset(size.width, tY),
+          Paint()..color = Colors.white.withOpacity(0.14)..strokeWidth = 1,
+        );
         if (isHidden) {
           final tp = TextPainter(
             text: const TextSpan(
@@ -1784,17 +1884,56 @@ class _LiquidPainter extends CustomPainter {
         }
       } else {
         final path = Path()..moveTo(0, bY + 1)..lineTo(0, tY);
+        final rim = Path();
         for (double x = 0; x <= size.width; x++) {
-          path.lineTo(x, tY + sin((x / size.width * 2 * pi) + phase) * 3);
+          final y = tY + sin((x / size.width * 2 * pi) + phase) * 2.8;
+          path.lineTo(x, y);
+          if (x == 0) {
+            rim.moveTo(x, y);
+          } else {
+            rim.lineTo(x, y);
+          }
         }
         path..lineTo(size.width, bY + 1)..close();
         canvas.drawPath(path, paint);
+        // အပေါ်ဆုံး ရေမျက်နှာပြင် အလင်းလိုင်း
+        canvas.drawPath(
+          rim,
+          Paint()
+            ..color = Colors.white.withOpacity(0.45)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.8,
+        );
       }
     }
   }
 
   @override
   bool shouldRepaint(covariant _LiquidPainter old) => true;
+}
+
+class _AmbientGlowPainter extends CustomPainter {
+  final double phase;
+  final Color accent;
+  _AmbientGlowPainter(this.phase, this.accent);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rng = Random(77);
+    for (int i = 0; i < 22; i++) {
+      final bx = rng.nextDouble() * size.width;
+      final by = rng.nextDouble() * size.height;
+      final r = 1.5 + rng.nextDouble() * 2.5;
+      final dx = sin(phase + i) * 8;
+      final dy = cos(phase + i * 0.7) * 8;
+      final p = Paint()
+        ..color = (i % 2 == 0 ? accent : Colors.white).withOpacity(0.14 + (sin(phase + i) + 1) * 0.08);
+      canvas.drawCircle(Offset(bx + dx, by + dy), r, p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AmbientGlowPainter old) => true;
 }
 
 class _ConfettiPainter extends CustomPainter {
@@ -1962,42 +2101,7 @@ class _ShopTabState extends State<ShopTab> {
                         ],
                       ),
           ),
-          // Clickable Remove Ads $1.99 Banner
-          GestureDetector(
-            onTap: () {
-              SoundEngine.instance.click();
-              showDialog(
-                context: context,
-                builder: (_) => AlertDialog(
-                  backgroundColor: const Color(0xFF131B3E),
-                  title: const Text('Remove Ads (\$1.99)'),
-                  content: const Text('Google Play Billing will be activated once published on Play Store!'),
-                  actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
-                ),
-              );
-            },
-            child: Container(
-              margin: const EdgeInsets.all(16),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF7E22CE), Color(0xFFEC4899)]),
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.block_rounded, color: Colors.white),
-                      SizedBox(width: 10),
-                      Text('Remove Ads', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-                    ],
-                  ),
-                  Text('\$1.99', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: Colors.amber)),
-                ],
-              ),
-            ),
-          ),
+          
         ],
       ),
     );
@@ -2528,46 +2632,151 @@ class EventsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isMy = GameData.isMyanmar;
+
     return SafeArea(
-      child: Padding(
+      child: ListView(
         padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const Text('Special Events ⭐', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(colors: [Color(0xFF4C1D95), Color(0xFF7E22CE)]),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: Colors.amber),
-              ),
-              child: Column(
-                children: [
-                  const Icon(Icons.casino_rounded, color: Colors.amber, size: 54),
-                  const SizedBox(height: 8),
-                  const Text('Lucky Spin Wheel', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
-                  const Text('Spin to win up to +200 Coins!', style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 14),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
-                    onPressed: () {
-                      AdManager.showRewarded(() {
-                        final prize = [20, 50, 100, 200][Random().nextInt(4)];
-                        GameData.coins += prize;
-                        GameData.save();
-                        SoundEngine.instance.win();
-                        onRefresh();
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You won +$prize Coins! 🎉')));
-                      });
-                    },
-                    child: const Text('SPIN NOW (AD)', style: TextStyle(fontWeight: FontWeight.w900)),
-                  ),
-                ],
-              ),
+        children: [
+          Center(
+            child: Text(isMy ? 'အထူးပွဲများ ⭐' : 'Special Events ⭐',
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [Color(0xFF4C1D95), Color(0xFF7E22CE)]),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: Colors.amber, width: 1.5),
             ),
-          ],
-        ),
+            child: Column(
+              children: [
+                const Icon(Icons.casino_rounded, color: Colors.amber, size: 54),
+                const SizedBox(height: 8),
+                const Text('Lucky Spin Wheel', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                Text(isMy ? 'လှည့်ပြီး +200 Coins အထိ ရယူပါ!' : 'Spin to win up to +200 Coins!',
+                    style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 14),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.amber,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  onPressed: () {
+                    AdManager.showRewarded(() {
+                      final prize = [20, 50, 100, 200][Random().nextInt(4)];
+                      GameData.coins += prize;
+                      GameData.save();
+                      SoundEngine.instance.win();
+                      onRefresh();
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('You won +$prize Coins! 🎉')));
+                    }, context: context);
+                  },
+                  child: const Text('SPIN NOW (AD)', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          Text(isMy ? 'နေ့စဉ် မစ်ရှင်များ 🎯' : 'DAILY MISSIONS 🎯',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: 1.2, color: Color(0xFF00E5FF))),
+          const SizedBox(height: 10),
+          _missionCard(
+            context: context,
+            title: isMy ? 'ဒီနေ့ အဆင့် ၃ ဆင့် အနိုင်ယူပါ' : 'Win 3 Levels Today',
+            current: GameData.dailyWins,
+            target: 3,
+            reward: 100,
+            claimed: GameData.dailyMission1Claimed,
+            onClaim: () {
+              GameData.coins += 100;
+              GameData.dailyMission1Claimed = true;
+              GameData.save();
+              SoundEngine.instance.win();
+              onRefresh();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mission Completed: +100 Coins! 🪙')));
+            },
+          ),
+          const SizedBox(height: 12),
+          _missionCard(
+            context: context,
+            title: isMy ? 'ဒီနေ့ အဆင့် ၇ ဆင့် အနိုင်ယူပါ' : 'Win 7 Levels Today',
+            current: GameData.dailyWins,
+            target: 7,
+            reward: 250,
+            claimed: GameData.dailyMission2Claimed,
+            onClaim: () {
+              GameData.coins += 250;
+              GameData.dailyMission2Claimed = true;
+              GameData.save();
+              SoundEngine.instance.win();
+              onRefresh();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Mission Completed: +250 Coins! 🪙')));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _missionCard({
+    required BuildContext context,
+    required String title,
+    required int current,
+    required int target,
+    required int reward,
+    required bool claimed,
+    required VoidCallback onClaim,
+  }) {
+    final progress = (current / target).clamp(0.0, 1.0);
+    final canClaim = current >= target && !claimed;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFF131B3E),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: canClaim ? const Color(0xFF00E676) : Colors.white12, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 8,
+                    backgroundColor: Colors.white12,
+                    valueColor: const AlwaysStoppedAnimation(Color(0xFF00E5FF)),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text('${min(current, target)} / $target', style: const TextStyle(fontSize: 12, color: Colors.white60)),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: claimed ? Colors.white12 : (canClaim ? const Color(0xFF00E676) : Colors.amber.withOpacity(0.25)),
+              foregroundColor: claimed ? Colors.white54 : (canClaim ? Colors.black : Colors.amber),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+            ),
+            onPressed: canClaim ? onClaim : null,
+            child: Text(
+              claimed ? 'Done ✔' : (canClaim ? 'Claim +$reward' : '+$reward 🪙'),
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        ],
       ),
     );
   }
