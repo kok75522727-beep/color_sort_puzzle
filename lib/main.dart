@@ -1810,14 +1810,7 @@ Widget _buildTube(int i) {
           ),
       ],
     );
-  }[Color(0xFFF59E0B), Color(0xFFB45309)]),
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
-                border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
-              ),
-            ),
-          ),
-      ],
-    );
+  }
   }
 
   Widget _gameBtn(IconData icon, String label, int count, Color c, VoidCallback onTap) {
