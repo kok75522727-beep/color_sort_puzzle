@@ -1869,7 +1869,6 @@ Widget _buildTube(int i) {
       ),
     );
   }
-}
 
 class _LiquidPainter extends CustomPainter {
   final List<Color> colors;
