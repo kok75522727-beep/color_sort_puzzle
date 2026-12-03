@@ -964,6 +964,8 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
   Offset? _pourStart, _pourEnd;
   Color? _pourColor;
   bool _pourRight = true;
+  int? _pourTarget;
+  int _pourMoveCount = 0;
   List<List<Color>> bottles = [];
   List<List<List<Color>>> history = [];
   int? selected, pouring, hintFrom, hintTo;
@@ -1108,7 +1110,11 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
       SoundEngine.instance.vib();
       SoundEngine.instance.pour();
 
-      // ပုလင်း ၂ လုံးရဲ့ မျက်နှာပြင်ပေါ်က တည်နေရာ တွက်ခြင်း
+      int moveCount = 0;
+      for (int idx = fb.length - 1; idx >= 0 && fb[idx] == top && tb.length + moveCount < cap; idx--) {
+        moveCount++;
+      }
+
       if (from < _bottleKeys.length && to < _bottleKeys.length) {
         final stackBox = _stackKey.currentContext?.findRenderObject() as RenderBox?;
         final fromBox = _bottleKeys[from].currentContext?.findRenderObject() as RenderBox?;
@@ -1124,9 +1130,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
         }
       }
 
-      setState(() => pouring = from);
-      _pourCtrl.forward(from: 0);
-      await Future.delayed(const Duration(milliseconds: 300));
+      setState(() {
+        pouring = from;
+        _pourTarget = to;
+        _pourMoveCount = moveCount;
+      });
+      await _pourCtrl.forward(from: 0);
 
       bool justCompleted = false;
       setState(() {
@@ -1137,16 +1146,13 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
           justCompleted = true;
           GameData.colorsSorted++;
         }
-      });
-
-      await Future.delayed(const Duration(milliseconds: 280));
-      setState(() {
         moves++;
         if (freezeMovesLeft > 0) {
           freezeMovesLeft--;
           if (freezeMovesLeft == 0) frozenBottle = null;
         }
-        selected = pouring = null;
+        selected = pouring = _pourTarget = null;
+        _pourMoveCount = 0;
         _pourStart = _pourEnd = null;
       });
 
@@ -1478,7 +1484,12 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Level $level', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+                        Text(
+                          widget.isChallenge
+                              ? (GameData.isMyanmar ? 'နေ့စဉ် စိန်ခေါ်မှု ⚡' : 'Daily Challenge ⚡')
+                              : (GameData.isMyanmar ? 'အဆင့် $level' : 'Level $level'),
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                        ),
                         _pill(icon: Icons.monetization_on, iconColor: Colors.amber, text: '${GameData.coins}'),
                         IconButton(
                           icon: const Icon(Icons.pause_circle_filled, color: Color(0xFF38BDF8), size: 34),
@@ -1648,27 +1659,44 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildTube(int i) {
+Widget _buildTube(int i) {
     final isPour = pouring == i;
+    final isTarget = _pourTarget == i;
     return Opacity(
       opacity: isPour ? 0.0 : 1.0,
       child: GestureDetector(
         key: i < _bottleKeys.length ? _bottleKeys[i] : null,
         onTap: () => _tapBottle(i),
-        child: _buildTubeVisual(i),
+        child: isTarget
+            ? AnimatedBuilder(animation: _pourCtrl, builder: (_, __) => _buildTubeVisual(i))
+            : _buildTubeVisual(i),
       ),
     );
   }
 
   Widget _buildTubeVisual(int i) {
-    final isSel = selected == i, isPour = pouring == i, isHint = hintFrom == i || hintTo == i;
-    final b = bottles[i], done = _isDone(b);
+    final isSel = selected == i, isPour = pouring == i, isTarget = _pourTarget == i;
+    final isHint = hintFrom == i || hintTo == i;
+    final b = bottles[i];
+    final done = pouring == null && _isDone(b);
     final isFrozen = i == frozenBottle && freezeMovesLeft > 0;
     final double w = bottles.length > 10 ? 46 : 56;
     final double h = bottles.length > 10 ? 142 : 170;
     final border = isFrozen
         ? const Color(0xFF38BDF8)
         : (done ? const Color(0xFF00E676) : (isHint ? Colors.amber : (isSel ? const Color(0xFF00E5FF) : Colors.white70)));
+
+    final t = _pourCtrl.value;
+    final drainProgress = ((t - 0.28) / 0.46).clamp(0.0, 1.0);
+    final double drainUnits = isPour ? (_pourMoveCount * drainProgress) : 0.0;
+    final double incomingUnits = isTarget ? (_pourMoveCount * drainProgress) : 0.0;
+    double tiltAngle = 0.0;
+    if (isPour) {
+      double tiltT = t < 0.20
+          ? 0.0
+          : (t < 0.36 ? (t - 0.20) / 0.16 : (t <= 0.70 ? 1.0 : (t < 0.84 ? 1 - (t - 0.70) / 0.14 : 0.0)));
+      tiltAngle = (_pourRight ? 1.25 : -1.25) * Curves.easeInOut.transform(tiltT.clamp(0.0, 1.0));
+    }
 
     return Stack(
       clipBehavior: Clip.none,
@@ -1701,10 +1729,18 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
                   animation: _waveCtrl,
                   builder: (_, __) => CustomPaint(
                     size: Size(w, h),
-                    painter: _LiquidPainter(b, cap, _waveCtrl.value * 2 * pi, isMystery: isMysteryLevel),
+                    painter: _LiquidPainter(
+                      b,
+                      cap,
+                      _waveCtrl.value * 2 * pi,
+                      isMystery: isMysteryLevel,
+                      drainUnits: drainUnits,
+                      incomingColor: isTarget ? _pourColor : null,
+                      incomingUnits: incomingUnits,
+                      tiltAngle: tiltAngle,
+                    ),
                   ),
                 ),
-                // 3D ဖန်သား အလင်းပြန်မျဉ်း (Glass Specular Highlight)
                 Positioned(
                   left: 5,
                   top: 10,
@@ -1745,7 +1781,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        // 3D Glass Rim (နှုတ်ခမ်းကွင်း)
         Positioned(
           top: (isSel && !isPour) ? -25 : -5,
           child: Container(
@@ -1760,7 +1795,6 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
             ),
           ),
         ),
-        // Bottle Complete Cork
         if (done)
           Positioned(
             top: -17,
@@ -1769,6 +1803,14 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
               height: 14,
               decoration: BoxDecoration(
                 gradient: const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFB45309)]),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
+                border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
+              ),
+            ),
+          ),
+      ],
+    );
+  }[Color(0xFFF59E0B), Color(0xFFB45309)]),
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(6)),
                 border: Border.all(color: const Color(0xFFFFD166), width: 1.5),
               ),
@@ -1841,32 +1883,78 @@ class _LiquidPainter extends CustomPainter {
   final int cap;
   final double phase;
   final bool isMystery;
-  _LiquidPainter(this.colors, this.cap, this.phase, {this.isMystery = false});
+  final double drainUnits;
+  final Color? incomingColor;
+  final double incomingUnits;
+  final double tiltAngle;
+
+  _LiquidPainter(
+    this.colors,
+    this.cap,
+    this.phase, {
+    this.isMystery = false,
+    this.drainUnits = 0.0,
+    this.incomingColor,
+    this.incomingUnits = 0.0,
+    this.tiltAngle = 0.0,
+  });
+
+  Paint _gradPaint(Color base, Rect rect) => Paint()
+    ..shader = LinearGradient(
+      begin: Alignment.centerLeft,
+      end: Alignment.centerRight,
+      colors: [
+        Color.lerp(base, Colors.white, 0.22)!,
+        base,
+        Color.lerp(base, Colors.black, 0.26)!,
+      ],
+    ).createShader(rect);
+
+  void _drawTopWave(Canvas canvas, Size size, double bY, double tY, Color base, double slope) {
+    final rect = Rect.fromLTRB(0, tY - slope.abs(), size.width, bY + 1);
+    final paint = _gradPaint(base, rect);
+    final path = Path()..moveTo(0, bY + 1);
+    final rim = Path();
+    for (double x = 0; x <= size.width; x++) {
+      final norm = (x - size.width / 2) / (size.width / 2);
+      final y = tY + norm * slope + sin((x / size.width * 2 * pi) + phase) * 2.5;
+      path.lineTo(x, y);
+      if (x == 0) {
+        rim.moveTo(x, y);
+      } else {
+        rim.lineTo(x, y);
+      }
+    }
+    path..lineTo(size.width, bY + 1)..close();
+    canvas.drawPath(path, paint);
+    canvas.drawPath(
+      rim,
+      Paint()
+        ..color = Colors.white.withOpacity(0.45)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8,
+    );
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (colors.isEmpty) return;
     final h = (size.height - 16) / cap;
-    for (int i = 0; i < colors.length; i++) {
-      final bY = size.height - i * h, tY = bY - h;
+    final maxVisible = max(0.0, colors.length - drainUnits);
+    final topIdx = maxVisible.ceil() - 1;
+    final hasIncoming = incomingColor != null && incomingUnits > 0.01;
+    final slope = (tiltAngle * 11.0).clamp(-14.0, 14.0);
+
+    for (int i = 0; i <= topIdx && i < colors.length; i++) {
+      final topUnit = min((i + 1).toDouble(), maxVisible);
+      final bY = size.height - i * h;
+      final tY = size.height - topUnit * h;
       final isHidden = isMystery && i < colors.length - 1;
       final base = isHidden ? const Color(0xFF1E293B) : colors[i];
-      final rect = Rect.fromLTRB(0, tY, size.width, bY + 1);
+      final isTopLayer = i == topIdx && !hasIncoming;
 
-      final paint = Paint()
-        ..shader = LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: [
-            Color.lerp(base, Colors.white, 0.22)!,
-            base,
-            Color.lerp(base, Colors.black, 0.26)!,
-          ],
-        ).createShader(rect);
-
-      if (i < colors.length - 1) {
-        canvas.drawRect(rect, paint);
-        // အလွှာတစ်ခုနဲ့တစ်ခုကြား ပါးလွှာတဲ့ အလင်းစည်းလေး
+      if (!isTopLayer) {
+        final rect = Rect.fromLTRB(0, tY, size.width, bY + 1);
+        canvas.drawRect(rect, _gradPaint(base, rect));
         canvas.drawLine(
           Offset(0, tY),
           Offset(size.width, tY),
@@ -1883,28 +1971,16 @@ class _LiquidPainter extends CustomPainter {
           tp.paint(canvas, Offset((size.width - tp.width) / 2, tY + (h - tp.height) / 2));
         }
       } else {
-        final path = Path()..moveTo(0, bY + 1)..lineTo(0, tY);
-        final rim = Path();
-        for (double x = 0; x <= size.width; x++) {
-          final y = tY + sin((x / size.width * 2 * pi) + phase) * 2.8;
-          path.lineTo(x, y);
-          if (x == 0) {
-            rim.moveTo(x, y);
-          } else {
-            rim.lineTo(x, y);
-          }
-        }
-        path..lineTo(size.width, bY + 1)..close();
-        canvas.drawPath(path, paint);
-        // အပေါ်ဆုံး ရေမျက်နှာပြင် အလင်းလိုင်း
-        canvas.drawPath(
-          rim,
-          Paint()
-            ..color = Colors.white.withOpacity(0.45)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.8,
-        );
+        _drawTopWave(canvas, size, bY, tY, base, slope);
       }
+    }
+
+    if (hasIncoming) {
+      final startUnit = colors.length.toDouble();
+      final endUnit = min(cap.toDouble(), startUnit + incomingUnits);
+      final bY = size.height - startUnit * h;
+      final tY = size.height - endUnit * h;
+      _drawTopWave(canvas, size, bY, tY, incomingColor!, 0.0);
     }
   }
 
@@ -2580,11 +2656,18 @@ class RankTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final leaders = [
-      ('AlexPro', 142),
-      ('LunaSort', 118),
+      ('NeonKing', 210),
+      ('AlexPro', 168),
+      ('LunaSort', 142),
+      ('CyberFox', 118),
       ('MasterKai', 95),
+      ('AquaPulse', 76),
+      ('ZenDrop', 54),
+      ('PixelWave', 38),
+      ('StarLight', 24),
       ('You', GameData.level),
       ('NovaStar', 10),
+      ('Rookie77', 4),
     ]..sort((a, b) => b.$2.compareTo(a.$2));
 
     return SafeArea(
@@ -2596,23 +2679,24 @@ class RankTab extends StatelessWidget {
           ),
           Expanded(
             child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               itemCount: leaders.length,
               itemBuilder: (_, i) {
                 final item = leaders[i];
                 final isMe = item.$1 == 'You';
+                final medal = i == 0 ? '🥇 ' : (i == 1 ? '🥈 ' : (i == 2 ? '🥉 ' : '#${i + 1}   '));
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: isMe ? const Color(0xFF0284C7).withOpacity(0.35) : Colors.white10,
+                    color: isMe ? const Color(0xFF0284C7).withOpacity(0.38) : Colors.white.withOpacity(0.08),
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: isMe ? const Color(0xFF38BDF8) : Colors.white12),
+                    border: Border.all(color: isMe ? const Color(0xFF00E5FF) : Colors.white12, width: isMe ? 1.8 : 1),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('#${i + 1}   ${item.$1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      Text('$medal${item.$1}', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       Text('Lv.${item.$2}', style: const TextStyle(color: Colors.amber, fontWeight: FontWeight.w900)),
                     ],
                   ),
