@@ -16,9 +16,8 @@ void main() {
 
 /// ================= ADMOB MANAGER (TEST IDs) =================
 class AdManager {
-  // Play Store တင်ခါနီးမှ ကိုယ့် AdMob ID အစစ်တွေနဲ့ လဲထည့်ရန်
-  static const String bannerId = 'ca-app-pub-3940256099942544/6300978111';
-  static const String rewardedId = 'ca-app-pub-3940256099942544/5224354917';
+  static const String bannerId = 'ca-app-pub-8546975032766768/3286717191';
+  static const String rewardedId = 'ca-app-pub-8546975032766768/8894267098';
 
   static RewardedAd? _rewardedAd;
 
@@ -1810,7 +1809,6 @@ Widget _buildTube(int i) {
           ),
       ],
     );
-  }
   }
 
   Widget _gameBtn(IconData icon, String label, int count, Color c, VoidCallback onTap) {
