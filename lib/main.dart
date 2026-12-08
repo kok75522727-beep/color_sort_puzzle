@@ -7,17 +7,21 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const ColorSortMasterApp());
 }
 
-/// ================= ADMOB MANAGER (TEST IDs) =================
+/// ================= ADMOB MANAGER =================
 class AdManager {
-  static const String bannerId = 'ca-app-pub-8546975032766768/3286717191';
-  static const String rewardedId = 'ca-app-pub-8546975032766768/8894267098';
+  // ၁၄ ရက် Closed Testing ကာလအတွင်း Google Test IDs ကို သုံးပါ
+  static const String bannerId = 'ca-app-pub-3940256099942544/6300978111';
+  static const String rewardedId = 'ca-app-pub-3940256099942544/5224354917';
+
+  // Production Access ရပြီးမှ အပေါ်က ၂ ကြောင်းကို // ပိတ်ပြီး အောက်က ID အစစ် ၂ ကြောင်းကို ပြန်ဖွင့်ပါ
+  // static const String bannerId = 'ca-app-pub-8546975032766768/3286717191';
+  // static const String rewardedId = 'ca-app-pub-8546975032766768/8894267098';
 
   static RewardedAd? _rewardedAd;
 
@@ -1002,6 +1006,7 @@ class _GameScreenState extends State<GameScreen> with TickerProviderStateMixin {
     _bannerAd?.dispose();
     _waveCtrl.dispose();
     _confettiCtrl.dispose();
+    _pourCtrl.dispose();
     super.dispose();
   }
 
