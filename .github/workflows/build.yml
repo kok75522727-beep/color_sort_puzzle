@@ -28,7 +28,7 @@ jobs:
           python3 -c '
           p = "android/app/src/main/AndroidManifest.xml"
           s = open(p).read()
-          tag = "<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-8546975032766768~3634522352\"/>"
+          tag = "<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"ca-app-pub-8546975032766768~8890125567\"/>"
           if "APPLICATION_ID" not in s:
               s = s.replace("</application>", f"    {tag}\n    </application>")
           if "android.permission.INTERNET" not in s:
