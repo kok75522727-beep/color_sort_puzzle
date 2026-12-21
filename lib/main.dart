@@ -15,13 +15,8 @@ void main() {
 
 /// ================= ADMOB MANAGER =================
 class AdManager {
-  // ၁၄ ရက် Closed Testing ကာလအတွင်း Google Test IDs ကို သုံးပါ
-  static const String bannerId = 'ca-app-pub-3940256099942544/6300978111';
-  static const String rewardedId = 'ca-app-pub-3940256099942544/5224354917';
-
-  // Production Access ရပြီးမှ အပေါ်က ၂ ကြောင်းကို // ပိတ်ပြီး အောက်က ID အစစ် ၂ ကြောင်းကို ပြန်ဖွင့်ပါ
-  // static const String bannerId = 'ca-app-pub-8546975032766768/3286717191';
-  // static const String rewardedId = 'ca-app-pub-8546975032766768/8894267098';
+  static const String bannerId = 'ca-app-pub-8546975032766768/3106802492';
+  static const String rewardedId = 'ca-app-pub-8546975032766768/7215594589';
 
   static RewardedAd? _rewardedAd;
 
