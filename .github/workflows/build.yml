@@ -23,6 +23,19 @@ jobs:
       - name: Initialize Android Project
         run: flutter create --platforms=android .
 
+      - name: Add Real AdMob App ID to AndroidManifest
+        run: |
+          python3 - << 'PYEOF'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p, "r", encoding="utf-8").read()
+          tag = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8546975032766768~8890125567"/>'
+          if "APPLICATION_ID" not in s:
+              s = s.replace("</application>", f"    {tag}\n    </application>")
+          if "android.permission.INTERNET" not in s:
+              s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          open(p, "w", encoding="utf-8").write(s)
+          PYEOF
+
       - name: Decode Release Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -37,78 +50,45 @@ jobs:
         run: |
           python3 - << 'PYEOF'
           import os, re
-
           p = "android/app/build.gradle.kts"
-          if not os.path.exists(p):
-              raise SystemExit(f"Missing {p}")
-
-          s = open(p, "r", encoding="utf-8").read()
-          s = re.sub(r'applicationId\s*=\s*"[^"]+"', 'applicationId = "com.kok.colorpour"', s)
-
-          release_entry = '''                create("release") {
-                    storeFile = file("colorpour-release.jks")
-                    storePassword = System.getenv("KEYSTORE_PASSWORD")
-                    keyAlias = System.getenv("KEY_ALIAS")
-                    keyPassword = System.getenv("KEY_PASSWORD")
-                }'''
-
-          sign_block = f'''    signingConfigs {{
-{release_entry}
-    }}'''
-
-          if 'create("release")' not in s:
-              if re.search(r'signingConfigs\s*\{', s):
-                  s = re.sub(r'(signingConfigs\s*\{)', r'\1\n' + release_entry, s, count=1)
-              elif re.search(r'\n\s*buildTypes\s*\{', s):
-                  s = re.sub(r'(\n\s*buildTypes\s*\{)', '\n' + sign_block + r'\1', s, count=1)
-
-          if re.search(r'buildTypes\s*\{[\s\S]*?release\s*\{', s):
-              def patch_release(m):
-                  head, body, tail = m.group(1), m.group(2), m.group(3)
-                  if re.search(r'signingConfig\s*=', body):
-                      body = re.sub(
-                          r'signingConfig\s*=\s*signingConfigs\.[A-Za-z0-9_]+\([^\)]*\)',
-                          'signingConfig = signingConfigs.getByName("release")',
-                          body,
-                      )
-                  else:
-                      body = '\n                signingConfig = signingConfigs.getByName("release")' + body
-                  return head + body + tail
-
-              s = re.sub(r'(buildTypes\s*\{[\s\S]*?release\s*\{)([\s\S]*?)(\n\s*\})', patch_release, s, count=1)
-
-          if "lint {" not in s:
-              s += '''
-          android {
-              lint {
-                  checkReleaseBuilds = false
-                  abortOnError = false
-              }
-          }
-          '''
-
-          open(p, "w", encoding="utf-8").write(s)
+          if os.path.exists(p):
+              s = open(p, "r", encoding="utf-8").read()
+              s = s.replace('applicationId = "com.example.color_sort_puzzle"', 'applicationId = "com.kok.colorpour"')
+              sign_cfg = '''
+    signingConfigs {
+        create("release") {
+            storeFile = file("colorpour-release.jks")
+            storePassword = System.getenv("KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("KEY_ALIAS")
+            keyPassword = System.getenv("KEY_PASSWORD")
+        }
+    }
+'''
+              if 'create("release")' not in s:
+                  if re.search(r'\n\s*buildTypes\s*\{', s):
+                      s = re.sub(r'(\n\s*buildTypes\s*\{)', sign_cfg + r'\1', s, count=1)
+              s = re.sub(
+                  r'signingConfig\s*=\s*signingConfigs\.getByName\("debug"\)',
+                  'signingConfig = signingConfigs.getByName("release")',
+                  s,
+              )
+              if "checkReleaseBuilds = false" not in s:
+                  s = re.sub(
+                      r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
+                      r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false',
+                      s,
+                      count=1,
+                  )
+              open(p, "w", encoding="utf-8").write(s)
           PYEOF
 
       - name: Get dependencies
         run: flutter pub get
 
-      - name: Generate App Icon, App Name & AdMob Manifest
+      - name: Generate App Icon & Set App Name
         run: |
           dart run flutter_launcher_icons
-          python3 - << 'PYEOF'
-          import re
-
-          p = "android/app/src/main/AndroidManifest.xml"
-          s = open(p, "r", encoding="utf-8").read()
-          tag = '<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-8546975032766768~8890125567"/>'
-          if "com.google.android.gms.ads.APPLICATION_ID" not in s:
-              s = s.replace("</application>", f"    {tag}\n    </application>")
-          if "android.permission.INTERNET" not in s:
-              s = s.replace("<application", '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
-          s = re.sub(r'android:label="[^"]*"', 'android:label="Color Pour"', s)
-          open(p, "w", encoding="utf-8").write(s)
-          PYEOF
+          sed -i 's/android:label="[^"]*"/android:label="Color Pour"/' android/app/src/main/AndroidManifest.xml
 
       - name: Build Play Store AAB & Test APK
         env:
