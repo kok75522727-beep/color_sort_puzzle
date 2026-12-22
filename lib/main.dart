@@ -85,42 +85,6 @@ class AdManager {
   }
 }
 
-  static void loadRewarded() {
-    RewardedAd.load(
-      adUnitId: rewardedId,
-      request: const AdRequest(),
-      rewardedAdLoadCallback: RewardedAdLoadCallback(
-        onAdLoaded: (ad) => _rewardedAd = ad,
-        onAdFailedToLoad: (err) => _rewardedAd = null,
-      ),
-    );
-  }
-
-  static void showRewarded(VoidCallback onEarned, {BuildContext? context}) {
-    if (_rewardedAd != null) {
-      _rewardedAd!.fullScreenContentCallback = FullScreenContentCallback(
-        onAdDismissedFullScreenContent: (ad) {
-          ad.dispose();
-          loadRewarded();
-        },
-        onAdFailedToShowFullScreenContent: (ad, err) {
-          ad.dispose();
-          loadRewarded();
-        },
-      );
-      _rewardedAd!.show(onUserEarnedReward: (_, __) => onEarned());
-      _rewardedAd = null;
-    } else {
-      loadRewarded();
-      if (context != null && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ad is loading... Please try again in a moment!')),
-        );
-      }
-    }
-  }
-}
-
 /// ================= GLOBAL STATE & DATA =================
 class GameData {
   static int level = 1;
