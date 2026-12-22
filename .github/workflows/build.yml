@@ -30,38 +30,64 @@ jobs:
           echo "$KEYSTORE_BASE64" | tr -d '\n\r ' | base64 -d > android/app/colorpour-release.jks
 
       - name: Configure Package ID and Release Signing
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           python3 -c '
           import os, re
           p = "android/app/build.gradle.kts"
           if os.path.exists(p):
               s = open(p).read()
-              s = s.replace("applicationId = \"com.example.color_sort_puzzle\"", "applicationId = \"com.kok.colorpour\"")
-              if "signingConfigs" not in s:
-                  sign_cfg = """
-              signingConfigs {
+              s = re.sub(r"applicationId\s*=\s*\"[^\"]+\"", "applicationId = \"com.kok.colorpour\"", s)
+
+              sign_block = """signingConfigs {
                   create("release") {
                       storeFile = file("colorpour-release.jks")
                       storePassword = System.getenv("KEYSTORE_PASSWORD")
                       keyAlias = System.getenv("KEY_ALIAS")
                       keyPassword = System.getenv("KEY_PASSWORD")
                   }
-              }
-          """
-                  s = s.replace("    buildTypes {", sign_cfg + "\n    buildTypes {", 1)
-              s = s.replace("signingConfig = signingConfigs.getByName(\"debug\")", "signingConfig = signingConfigs.getByName(\"release\")")
+              }"""
+
+              if "create(\"release\")" not in s:
+                  if re.search(r"signingConfigs\s*\{", s):
+                      s = re.sub(
+                          r"(signingConfigs\s*\{)",
+                          r"\1\n" + """                create("release") {
+                      storeFile = file("colorpour-release.jks")
+                      storePassword = System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias = System.getenv("KEY_ALIAS")
+                      keyPassword = System.getenv("KEY_PASSWORD")
+                  }""",
+                          s,
+                          count=1,
+                      )
+                  elif re.search(r"\n\s*buildTypes\s*\{", s):
+                      s = re.sub(r"(\n\s*buildTypes\s*\{)", "\n    " + sign_block + r"\1", s, count=1)
+
+              # release buildType ထဲမှာ signingConfig ကို release ပြောင်း/ထည့်မယ်
+              if re.search(r"buildTypes\s*\{[\s\S]*?release\s*\{", s):
+                  s = re.sub(
+                      r"(buildTypes\s*\{[\s\S]*?release\s*\{)([\s\S]*?)(\n\s*\})",
+                      lambda m: m.group(1)
+                      + (
+                          re.sub(r"signingConfig\s*=\s*signingConfigs\.[A-Za-z0-9_]+\([^\)]*\)", 'signingConfig = signingConfigs.getByName("release")', m.group(2))
+                          if "signingConfig =" in m.group(2)
+                          else '\n                signingConfig = signingConfigs.getByName("release")' + m.group(2)
+                      )
+                      + m.group(3),
+                      s,
+                      count=1,
+                  )
+
               if "lint {" not in s:
                   s += """
           android {
               lint {
                   checkReleaseBuilds = false
                   abortOnError = false
-              }
-              buildTypes {
-                  getByName("release") {
-                      isMinifyEnabled = false
-                      isShrinkResources = false
-                  }
               }
           }
           """
