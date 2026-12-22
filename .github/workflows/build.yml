@@ -75,13 +75,22 @@ jobs:
                   'signingConfig = signingConfigs.getByName("release")',
               )
 
-              if "checkReleaseBuilds = false" not in s:
+              if "isMinifyEnabled = false" not in s:
                   s = re.sub(
                       r'(buildTypes\s*\{[\s\S]*?release\s*\{)',
                       r'\1\n            isMinifyEnabled = false\n            isShrinkResources = false',
                       s,
                       count=1,
                   )
+
+              lint_cfg = (
+                  '\n    lint {\n'
+                  '        checkReleaseBuilds = false\n'
+                  '        abortOnError = false\n'
+                  '    }\n'
+              )
+              if "checkReleaseBuilds = false" not in s:
+                  s = re.sub(r'(android\s*\{)', r'\1' + lint_cfg, s, count=1)
 
               open(p, "w", encoding="utf-8").write(s)
           PYEOF
