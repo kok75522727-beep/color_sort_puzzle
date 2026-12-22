@@ -18,7 +18,72 @@ class AdManager {
   static const String bannerId = 'ca-app-pub-8546975032766768/3106802492';
   static const String rewardedId = 'ca-app-pub-8546975032766768/7215594589';
 
+  static const List<String> testDeviceIds = [];
+
   static RewardedAd? _rewardedAd;
+  static bool _isLoadingRewarded = false;
+  static String? lastBannerError;
+
+  static Future<void> initAds() async {
+    try {
+      if (testDeviceIds.isNotEmpty) {
+        await MobileAds.instance.updateRequestConfiguration(
+          RequestConfiguration(testDeviceIds: testDeviceIds),
+        );
+      }
+      await MobileAds.instance.initialize();
+      loadRewarded();
+    } catch (e) {
+      debugPrint('AdMob init error: $e');
+    }
+  }
+
+  static void loadRewarded() {
+    if (_isLoadingRewarded || _rewardedAd != null) return;
+    _isLoadingRewarded = true;
+    RewardedAd.load(
+      adUnitId: rewardedId,
+      request: const AdRequest(),
+      rewardedAdLoadCallback: RewardedAdLoadCallback(
+        onAdLoaded: (ad) {
+          _isLoadingRewarded = false;
+          _rewardedAd = ad;
+        },
+        onAdFailedToLoad: (err) {
+          _isLoadingRewarded = false;
+          _rewardedAd = null;
+          debugPrint('Rewarded failed: ${err.code} ${err.message}');
+        },
+      ),
+    );
+  }
+
+  static void showRewarded(VoidCallback onEarned, {BuildContext? context}) {
+    if (_rewardedAd != null) {
+      final ad = _rewardedAd!;
+      _rewardedAd = null;
+      ad.fullScreenContentCallback = FullScreenContentCallback(
+        onAdDismissedFullScreenContent: (a) {
+          a.dispose();
+          loadRewarded();
+        },
+        onAdFailedToShowFullScreenContent: (a, err) {
+          debugPrint('Rewarded show failed: ${err.code} ${err.message}');
+          a.dispose();
+          loadRewarded();
+        },
+      );
+      ad.show(onUserEarnedReward: (_, __) => onEarned());
+    } else {
+      loadRewarded();
+      if (context != null && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ad is loading... Please try again in a moment!')),
+        );
+      }
+    }
+  }
+}
 
   static void loadRewarded() {
     RewardedAd.load(
